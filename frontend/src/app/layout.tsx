@@ -33,6 +33,18 @@ const sourceSans3 = Source_Sans_3({
   variable: '--font-source-sans-3',
 })
 
+// `next dev` compiles twice on startup and may rewrite a chunk while the window is
+// downloading it. The truncated script fails to parse and the app never starts, so
+// reload. The limit keeps a real syntax error visible instead of looping.
+const DEV_CHUNK_RECOVERY = `
+addEventListener('error', function (event) {
+  if (!(event.error instanceof SyntaxError) || !/\\/_next\\/static\\/chunks\\//.test(event.filename)) return;
+  var reloads = Number(sessionStorage.getItem('devChunkReloads') || 0);
+  if (reloads >= 3) return;
+  sessionStorage.setItem('devChunkReloads', String(reloads + 1));
+  setTimeout(function () { location.reload(); }, 500);
+});`
+
 // Module-level component — stable reference across RootLayout re-renders.
 // Defined here (not inside RootLayout) so React never sees a new function type
 // on re-render, which would cause unmount/remount and break initialization logic.
@@ -233,6 +245,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${sourceSans3.variable} font-sans antialiased`}>
+        {process.env.NODE_ENV === 'development' && (
+          <script dangerouslySetInnerHTML={{ __html: DEV_CHUNK_RECOVERY }} />
+        )}
         <AnalyticsProvider>
           <RecordingStateProvider>
             <TranscriptProvider>
