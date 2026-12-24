@@ -46,6 +46,18 @@ These commands build the helper without an explicit GPU backend. Its optional ac
 
 These paths assume an ordinary native-host workspace build. With a custom Cargo output directory or cross-compilation, copy from the actual configured output and use the actual build target as the suffix instead of the `rustc` host.
 
+#### Optional: Cohere Transcribe 2 engine
+
+The Cohere engine runs in its own sidecar, `transcribe-helper`. The app builds and runs without it; the engine is then reported as unavailable in Settings.
+
+```bash
+cargo build -p transcribe-helper --release
+```
+
+Add `--features cuda`, `--features vulkan` or `--features metal` for GPU acceleration. A CUDA build needs the CUDA Toolkit, and `CUDA_PATH` on Windows. Copy the executable from `target/release/` to `frontend/src-tauri/binaries/transcribe-helper-<host-triple>` (`.exe` on Windows).
+
+Production bundles include it only when the overlay configuration is passed: `pnpm tauri build --config src-tauri/tauri.transcribe.conf.json`. A CUDA build of the helper also needs the CUDA runtime libraries on the target machine.
+
 After staging the helper, run application commands from `frontend/` with dependencies installed:
 
 | Command | Purpose |
