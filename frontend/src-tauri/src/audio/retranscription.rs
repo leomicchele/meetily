@@ -1,6 +1,7 @@
 // Retranscription module - allows re-processing stored audio with different settings
 
 use crate::audio::decoder::decode_audio_file;
+use crate::audio::transcription::EngineKind;
 use crate::audio::vad::get_speech_chunks_with_progress;
 use super::common::{create_transcript_segments, split_segment_at_silence, write_transcripts_json};
 use super::constants::AUDIO_EXTENSIONS;
@@ -102,11 +103,11 @@ pub async fn start_retranscription<R: Runtime>(
     // Reset cancellation flag
     RETRANSCRIPTION_CANCELLED.store(false, Ordering::SeqCst);
 
-    let use_parakeet = provider.as_deref() == Some("parakeet");
+    let engine_kind = EngineKind::from_provider(provider.as_deref());
     let result = run_retranscription(app.clone(), meeting_id.clone(), meeting_folder_path, language, model, provider).await;
 
     // Unload the engine after the batch job (success, failure, or cancellation)
-    super::common::unload_engine_after_batch(use_parakeet).await;
+    super::common::unload_engine_after_batch(engine_kind).await;
 
     // Guard will automatically clear flag on drop
     // No need for manual: RETRANSCRIPTION_IN_PROGRESS.store(false, Ordering::SeqCst);
@@ -182,7 +183,16 @@ async fn run_retranscription<R: Runtime>(
     let audio_path = find_audio_file(&folder_path)?;
 
     // Determine which provider to use (default to whisper)
-    let use_parakeet = provider.as_deref() == Some("parakeet");
+    let engine_kind = EngineKind::from_provider(provider.as_deref());
+    let use_parakeet = engine_kind == EngineKind::Parakeet;
+    // Cohere depends on an optional component, so report problems before any work
+    let cohere_engine = if engine_kind == EngineKind::Cohere {
+        let engine = crate::cohere_engine::commands::cohere_engine(&app).map_err(|e| anyhow!(e))?;
+        engine.check_ready(model.as_deref(), language.as_deref())?;
+        Some(engine)
+    } else {
+        None
+    };
 
     info!(
         "Starting retranscription for meeting {} with language {:?}, model {:?}, provider {:?}",
@@ -300,7 +310,7 @@ async fn run_retranscription<R: Runtime>(
     emit_progress(&app, &meeting_id, "transcribing", 25, "Loading transcription engine...");
 
     // Initialize the appropriate engine once (not per-segment)
-    let whisper_engine = if !use_parakeet {
+    let whisper_engine = if engine_kind == EngineKind::Whisper {
         Some(get_or_init_whisper(&app, model.as_deref()).await?)
     } else {
         None
@@ -310,6 +320,9 @@ async fn run_retranscription<R: Runtime>(
     } else {
         None
     };
+    if let Some(engine) = &cohere_engine {
+        engine.prepare(model.as_deref(), language.as_deref()).await?;
+    }
 
     // Split very long segments at silence boundaries for better transcription quality.
     // Hard cuts at arbitrary sample positions lose words at boundaries. Instead, scan
@@ -375,6 +388,12 @@ async fn run_retranscription<R: Runtime>(
                 .transcribe_audio(segment.samples.clone())
                 .await
                 .map_err(|e| anyhow!("Parakeet transcription failed on segment {}: {}", i, e))?;
+            (text, 0.9f32)
+        } else if let Some(engine) = &cohere_engine {
+            let text = engine
+                .transcribe(&segment.samples, language.as_deref())
+                .await
+                .map_err(|e| anyhow!("Cohere transcription failed on segment {}: {}", i, e))?;
             (text, 0.9f32)
         } else {
             let engine = whisper_engine.as_ref().unwrap();

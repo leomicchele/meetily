@@ -11,6 +11,12 @@ pub const DEFAULT_WHISPER_MODEL: &str = "large-v3-turbo";
 /// This is the quantized version optimized for speed.
 pub const DEFAULT_PARAKEET_MODEL: &str = "parakeet-tdt-0.6b-v3-int8";
 
+/// Provider id of Cohere Transcribe in settings, import and retranscription.
+pub const COHERE_PROVIDER: &str = "cohereTranscribe";
+
+/// The only model offered for Cohere Transcribe.
+pub const DEFAULT_COHERE_MODEL: &str = "cohere-transcribe-2.0-Q8_0";
+
 /// Whisper model catalog with metadata for all supported models.
 /// Used by both WhisperEngine::discover_models() and discover_models_standalone().
 ///

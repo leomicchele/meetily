@@ -2,7 +2,9 @@
 //
 // TranscriptionEngine enum and model initialization/validation logic.
 
+use super::cohere_provider::CohereProvider;
 use super::provider::TranscriptionProvider;
+use crate::config::COHERE_PROVIDER;
 use log::{info, warn};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, Runtime};
@@ -43,6 +45,25 @@ impl TranscriptionEngine {
             Self::Whisper(_) => "Whisper (direct)",
             Self::Parakeet(_) => "Parakeet (direct)",
             Self::Provider(provider) => provider.provider_name(),
+        }
+    }
+}
+
+/// The engine behind a provider id
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EngineKind {
+    Whisper,
+    Parakeet,
+    Cohere,
+}
+
+impl EngineKind {
+    /// Missing or unknown provider ids mean Whisper
+    pub fn from_provider(provider: Option<&str>) -> Self {
+        match provider {
+            Some("parakeet") => Self::Parakeet,
+            Some(COHERE_PROVIDER) => Self::Cohere,
+            _ => Self::Whisper,
         }
     }
 }
@@ -135,10 +156,23 @@ pub async fn validate_transcription_model_ready<R: Runtime>(app: &AppHandle<R>) 
                 }
             }
         }
+        COHERE_PROVIDER => {
+            info!("🔍 Validating Cohere Transcribe...");
+            let engine = crate::cohere_engine::commands::cohere_engine(app)?;
+            let language =
+                crate::cohere_engine::live_language(crate::get_language_preference_internal());
+            engine
+                .prepare(Some(&config.model), language.as_deref())
+                .await
+                .map_err(|e| {
+                    warn!("❌ Cohere Transcribe validation failed: {}", e);
+                    e.to_string()
+                })
+        }
         other => {
             warn!("❌ Unsupported transcription provider for local recording: {}", other);
             Err(format!(
-                "Provider '{}' is not supported for local transcription. Please select 'localWhisper' or 'parakeet'.",
+                "Provider '{}' is not supported for local transcription. Please select 'localWhisper', 'parakeet' or 'cohereTranscribe'.",
                 other
             ))
         }
@@ -183,8 +217,8 @@ pub async fn get_or_init_transcription_engine<R: Runtime>(
     };
 
     // Initialize the appropriate engine based on provider
-    match config.provider.as_str() {
-        "parakeet" => {
+    match EngineKind::from_provider(Some(&config.provider)) {
+        EngineKind::Parakeet => {
             info!("🦜 Initializing Parakeet transcription engine");
 
             // Get Parakeet engine
@@ -212,7 +246,12 @@ pub async fn get_or_init_transcription_engine<R: Runtime>(
                 }
             }
         }
-        "localWhisper" | _ => {
+        EngineKind::Cohere => {
+            info!("Initializing Cohere Transcribe engine");
+            let engine = crate::cohere_engine::commands::cohere_engine(app)?;
+            Ok(TranscriptionEngine::Provider(Arc::new(CohereProvider::new(engine))))
+        }
+        EngineKind::Whisper => {
             info!("🎤 Initializing Whisper transcription engine");
             let whisper_engine = get_or_init_whisper(app).await?;
             Ok(TranscriptionEngine::Whisper(whisper_engine))
@@ -440,4 +479,25 @@ pub async fn get_or_init_whisper<R: Runtime>(
     }
 
     Ok(engine)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cohere_never_falls_through_to_another_engine() {
+        assert_eq!(
+            EngineKind::from_provider(Some("cohereTranscribe")),
+            EngineKind::Cohere
+        );
+    }
+
+    #[test]
+    fn existing_providers_keep_their_engine() {
+        assert_eq!(EngineKind::from_provider(Some("parakeet")), EngineKind::Parakeet);
+        for provider in [None, Some("localWhisper"), Some("whisper"), Some("other")] {
+            assert_eq!(EngineKind::from_provider(provider), EngineKind::Whisper);
+        }
+    }
 }

@@ -180,6 +180,7 @@ impl SettingsRepository {
         let api_key_column = match provider {
             "localWhisper" => "whisperApiKey",
             "parakeet" => return Ok(()), // Parakeet doesn't need an API key, return early
+            crate::config::COHERE_PROVIDER => return Ok(()), // Runs locally, no API key
             "deepgram" => "deepgramApiKey",
             "elevenLabs" => "elevenLabsApiKey",
             "groq" => "groqApiKey",
@@ -212,6 +213,7 @@ impl SettingsRepository {
         let api_key_column = match provider {
             "localWhisper" => "whisperApiKey",
             "parakeet" => return Ok(None), // Parakeet doesn't need an API key
+            crate::config::COHERE_PROVIDER => return Ok(None), // Runs locally, no API key
             "deepgram" => "deepgramApiKey",
             "elevenLabs" => "elevenLabsApiKey",
             "groq" => "groqApiKey",
@@ -344,5 +346,41 @@ impl SettingsRepository {
         .await?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cohere_config_is_stored_without_an_api_key() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let provider = "cohereTranscribe";
+
+        SettingsRepository::save_transcript_config(&pool, provider, "cohere-transcribe-2.0-Q8_0")
+            .await
+            .unwrap();
+        SettingsRepository::save_transcript_api_key(&pool, provider, "ignored")
+            .await
+            .unwrap();
+        assert_eq!(
+            SettingsRepository::get_transcript_api_key(&pool, provider).await.unwrap(),
+            None
+        );
+        let config = SettingsRepository::get_transcript_config(&pool).await.unwrap().unwrap();
+        assert_eq!(config.provider, provider);
+        assert_eq!(config.model, "cohere-transcribe-2.0-Q8_0");
+
+        assert!(SettingsRepository::get_transcript_api_key(&pool, "unknown").await.is_err());
+        assert_eq!(
+            SettingsRepository::get_transcript_api_key(&pool, "parakeet").await.unwrap(),
+            None
+        );
     }
 }

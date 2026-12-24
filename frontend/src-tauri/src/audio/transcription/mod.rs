@@ -5,6 +5,7 @@
 pub mod provider;
 pub mod whisper_provider;
 pub mod parakeet_provider;
+pub mod cohere_provider;
 pub mod engine;
 pub mod worker;
 
@@ -12,7 +13,9 @@ pub mod worker;
 pub use provider::{TranscriptionError, TranscriptionProvider, TranscriptResult};
 pub use whisper_provider::WhisperProvider;
 pub use parakeet_provider::ParakeetProvider;
+pub use cohere_provider::CohereProvider;
 pub use engine::{
+    EngineKind,
     TranscriptionEngine,
     validate_transcription_model_ready,
     get_or_init_transcription_engine,

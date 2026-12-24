@@ -39,6 +39,7 @@ pub(crate) use perf_trace;
 pub mod analytics;
 pub mod api;
 pub mod audio;
+pub mod cohere_engine;
 pub mod config;
 pub mod console_utils;
 pub mod database;
@@ -789,6 +790,14 @@ pub fn run() {
             parakeet_engine::commands::parakeet_cancel_download,
             parakeet_engine::commands::parakeet_delete_corrupted_model,
             parakeet_engine::commands::open_parakeet_models_folder,
+            // Cohere Transcribe commands
+            cohere_engine::commands::cohere_init,
+            cohere_engine::commands::cohere_get_available_models,
+            cohere_engine::commands::cohere_has_available_models,
+            cohere_engine::commands::cohere_download_model,
+            cohere_engine::commands::cohere_cancel_download,
+            cohere_engine::commands::cohere_delete_model,
+            cohere_engine::commands::cohere_is_runtime_available,
             // Parallel processing commands
             whisper_engine::parallel_commands::initialize_parallel_processor,
             whisper_engine::parallel_commands::start_parallel_processing,
@@ -980,6 +989,13 @@ pub fn run() {
                         if let Err(e) = summary::summary_engine::force_shutdown_sidecar().await {
                             log::error!("Failed to force shutdown sidecar: {}", e);
                         }
+
+                        // A busy helper is left alone: it exits when its stdin closes with the app
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(3),
+                            cohere_engine::commands::unload_cohere(),
+                        )
+                        .await;
                     });
                     log::info!("Application cleanup complete");
                 }

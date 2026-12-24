@@ -1046,6 +1046,10 @@ async fn stop_recording_for_session<R: Runtime>(
         }
     };
 
+    // The configured engine may have changed since the recording started, so this
+    // runs always. It does nothing when no helper is running.
+    crate::cohere_engine::commands::unload_cohere().await;
+
     match config.as_deref() {
         Some("parakeet") => {
             info!("🦜 Unloading Parakeet model...");
@@ -1072,6 +1076,7 @@ async fn stop_recording_for_session<R: Runtime>(
                 warn!("⚠️ No Parakeet engine found to unload model");
             }
         }
+        Some(crate::config::COHERE_PROVIDER) => {}
         _ => {
             // Default to Whisper
             info!("🎤 Unloading Whisper model...");
