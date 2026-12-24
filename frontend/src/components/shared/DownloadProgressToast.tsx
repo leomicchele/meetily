@@ -19,6 +19,12 @@ interface DownloadProgress {
   error?: string;
 }
 
+// Transcription engines that emit `<prefix>-model-download-*` events with the same payload
+const TRANSCRIPTION_DOWNLOADS = [
+  { eventPrefix: 'parakeet', displayName: 'Transcription Model (Parakeet)', defaultTotalMb: 670 },
+  { eventPrefix: 'cohere', displayName: 'Transcription Model (Cohere)', defaultTotalMb: 2243 },
+];
+
 // Categorize error messages for better user experience
 function categorizeError(error: string): string {
   const lowerError = error.toLowerCase();
@@ -220,76 +226,78 @@ export function useDownloadProgressToast() {
     });
   }, [downloads, dismissedModels, showDownloadToast]);
 
-  // Listen to Parakeet download events
+  // Listen to Parakeet and Cohere download events
   useEffect(() => {
-    const unlistenProgress = listen<ParakeetDownloadProgressEvent>(
-      'parakeet-model-download-progress',
-      (event) => {
-        const { modelName, progress, downloaded_mb, total_mb, speed_mbps, status } = event.payload;
-        const downloadData: DownloadProgress = {
-          modelName,
-          displayName: 'Transcription Model (Parakeet)',
-          progress,
-          downloadedMb: downloaded_mb ?? 0,
-          totalMb: total_mb ?? 670,
-          speedMbps: speed_mbps ?? 0,
-          status: status === 'cancelled'
-            ? 'cancelled'
-            : status === 'completed'
-              ? 'completed'
-              : 'downloading',
-        };
+    const unlisteners = TRANSCRIPTION_DOWNLOADS.flatMap(({ eventPrefix, displayName, defaultTotalMb }) => {
+      const unlistenProgress = listen<ParakeetDownloadProgressEvent>(
+        `${eventPrefix}-model-download-progress`,
+        (event) => {
+          const { modelName, progress, downloaded_mb, total_mb, speed_mbps, status } = event.payload;
+          const downloadData: DownloadProgress = {
+            modelName,
+            displayName,
+            progress,
+            downloadedMb: downloaded_mb ?? 0,
+            totalMb: total_mb ?? defaultTotalMb,
+            speedMbps: speed_mbps ?? 0,
+            status: status === 'cancelled'
+              ? 'cancelled'
+              : status === 'completed'
+                ? 'completed'
+                : 'downloading',
+          };
 
-        updateDownload(modelName, downloadData);
-        if (downloadData.status === 'cancelled') {
-          cleanupDownload(modelName, 6000);
+          updateDownload(modelName, downloadData);
+          if (downloadData.status === 'cancelled') {
+            cleanupDownload(modelName, 6000);
+          }
         }
-      }
-    );
+      );
 
-    const unlistenComplete = listen<{ modelName: string }>(
-      'parakeet-model-download-complete',
-      (event) => {
-        const { modelName } = event.payload;
-        const downloadData: DownloadProgress = {
-          modelName,
-          displayName: 'Transcription Model (Parakeet)',
-          progress: 100,
-          downloadedMb: 670,
-          totalMb: 670,
-          speedMbps: 0,
-          status: 'completed',
-        };
-        updateDownload(modelName, downloadData);
-        // Clean up after 4 seconds (completion toast duration is 3s + 1s buffer)
-        cleanupDownload(modelName, 4000);
-      }
-    );
+      const unlistenComplete = listen<{ modelName: string }>(
+        `${eventPrefix}-model-download-complete`,
+        (event) => {
+          const { modelName } = event.payload;
+          const downloadData: DownloadProgress = {
+            modelName,
+            displayName,
+            progress: 100,
+            downloadedMb: defaultTotalMb,
+            totalMb: defaultTotalMb,
+            speedMbps: 0,
+            status: 'completed',
+          };
+          updateDownload(modelName, downloadData);
+          // Clean up after 4 seconds (completion toast duration is 3s + 1s buffer)
+          cleanupDownload(modelName, 4000);
+        }
+      );
 
-    const unlistenError = listen<{ modelName: string; error: string }>(
-      'parakeet-model-download-error',
-      (event) => {
-        const { modelName, error } = event.payload;
-        const downloadData: DownloadProgress = {
-          modelName,
-          displayName: 'Transcription Model (Parakeet)',
-          progress: 0,
-          downloadedMb: 0,
-          totalMb: 670,
-          speedMbps: 0,
-          status: 'error',
-          error: categorizeError(error),
-        };
-        updateDownload(modelName, downloadData);
-        // Clean up after 11 seconds (error toast duration is 10s + 1s buffer)
-        cleanupDownload(modelName, 11000);
-      }
-    );
+      const unlistenError = listen<{ modelName: string; error: string }>(
+        `${eventPrefix}-model-download-error`,
+        (event) => {
+          const { modelName, error } = event.payload;
+          const downloadData: DownloadProgress = {
+            modelName,
+            displayName,
+            progress: 0,
+            downloadedMb: 0,
+            totalMb: defaultTotalMb,
+            speedMbps: 0,
+            status: 'error',
+            error: categorizeError(error),
+          };
+          updateDownload(modelName, downloadData);
+          // Clean up after 11 seconds (error toast duration is 10s + 1s buffer)
+          cleanupDownload(modelName, 11000);
+        }
+      );
+
+      return [unlistenProgress, unlistenComplete, unlistenError];
+    });
 
     return () => {
-      unlistenProgress.then((fn) => fn());
-      unlistenComplete.then((fn) => fn());
-      unlistenError.then((fn) => fn());
+      unlisteners.forEach((unlisten) => unlisten.then((fn) => fn()));
     };
   }, [updateDownload, cleanupDownload]);
 

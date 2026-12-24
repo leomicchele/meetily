@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { TranscriptModelProps } from '@/components/TranscriptSettings';
-import type { TranscriptionErrorPayload } from '@/services/transcriptService';
+import { transcriptService, type TranscriptionErrorPayload } from '@/services/transcriptService';
+import { COHERE_PROVIDER } from '@/lib/cohere';
 
 export type ModalType =
   | 'modelSettings'
@@ -188,6 +189,23 @@ export function useModalState(transcriptModelConfig?: TranscriptModelProps): Use
     };
 
     setupDownloadListeners();
+  }, [transcriptModelConfig, hideModal]);
+
+  // Same auto-close for Cohere, only when it is already the configured engine
+  useEffect(() => {
+    if (transcriptModelConfig?.provider !== COHERE_PROVIDER) return;
+
+    const unlisten = transcriptService.onCohereModelDownloadComplete((modelName) => {
+      if (transcriptModelConfig.model === modelName) {
+        toast.success('Model ready! Closing window...', { duration: 1500 });
+        setTimeout(() => hideModal('modelSelector'), 1500);
+      }
+    });
+    unlisten.catch(error => console.error('Failed to setup Cohere download listener:', error));
+
+    return () => {
+      unlisten.then(fn => fn(), () => {});
+    };
   }, [transcriptModelConfig, hideModal]);
 
   return {

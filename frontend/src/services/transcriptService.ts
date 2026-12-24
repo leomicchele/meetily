@@ -112,6 +112,17 @@ export class TranscriptService {
       callback(event.payload.modelName);
     });
   }
+
+  /**
+   * Listen for Cohere model download complete event
+   * @param callback - Function to call when Cohere model download completes
+   * @returns Promise that resolves to unlisten function
+   */
+  async onCohereModelDownloadComplete(callback: (modelName: string) => void): Promise<UnlistenFn> {
+    return listen<ModelDownloadCompletePayload>('cohere-model-download-complete', (event) => {
+      callback(event.payload.modelName);
+    });
+  }
 }
 
 // Export singleton instance

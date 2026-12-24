@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import { useConfig } from '@/contexts/ConfigContext';
 import { LANGUAGES } from '@/constants/languages';
 import { useTranscriptionModels, ModelOption } from '@/hooks/useTranscriptionModels';
+import { filterLanguagesForProvider, resolveTranscriptionLanguage } from '@/lib/cohere';
 import Analytics from '@/lib/analytics';
 
 interface RetranscribeDialogProps {
@@ -93,6 +94,8 @@ export function RetranscribeDialog({
     return availableModels.find(m => m.provider === provider && m.name === name);
   }, [selectedModelKey, availableModels]);
   const isParakeetModel = selectedModelDetails?.provider === 'parakeet';
+  // What the selected engine will actually receive (Cohere falls back to auto)
+  const effectiveLang = resolveTranscriptionLanguage(selectedModelDetails?.provider, selectedLang);
 
   useEffect(() => {
     if (isParakeetModel && selectedLang !== 'auto') {
@@ -207,9 +210,9 @@ export function RetranscribeDialog({
     setProgress(null);
 
     try {
-      const languageToSend = isParakeetModel ? null : selectedLang === 'auto' ? null : selectedLang;
+      const languageToSend = isParakeetModel ? null : effectiveLang === 'auto' ? null : effectiveLang;
       await Analytics.track('enhance_transcript_started', {
-        language: isParakeetModel ? 'auto' : (selectedLang === 'auto' ? 'auto' : selectedLang),
+        language: isParakeetModel ? 'auto' : (effectiveLang === 'auto' ? 'auto' : effectiveLang),
         model_provider: selectedModelDetails?.provider || '',
         model_name: selectedModelDetails?.name || ''
       });
@@ -307,12 +310,12 @@ export function RetranscribeDialog({
                   <Globe className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm font-medium">Language</span>
                 </div>
-                <Select value={selectedLang} onValueChange={setSelectedLang}>
+                <Select value={effectiveLang} onValueChange={setSelectedLang}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select language" />
                   </SelectTrigger>
                   <SelectContent className="max-h-60">
-                    {LANGUAGES.map((lang) => (
+                    {filterLanguagesForProvider(selectedModelDetails?.provider, LANGUAGES).map((lang) => (
                       <SelectItem key={lang.code} value={lang.code}>
                         {lang.name}
                       </SelectItem>

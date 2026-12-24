@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { COHERE_DISPLAY_NAME, COHERE_PROVIDER, CohereAPI } from '@/lib/cohere';
 
 export interface RawModelInfo {
   name: string;
@@ -8,7 +9,7 @@ export interface RawModelInfo {
 }
 
 export interface ModelOption {
-  provider: 'whisper' | 'parakeet';
+  provider: 'whisper' | 'parakeet' | typeof COHERE_PROVIDER;
   name: string;
   displayName: string;
   size_mb: number;
@@ -20,7 +21,7 @@ interface TranscriptModelConfig {
 }
 
 /**
- * Custom hook for fetching and managing transcription models (Whisper and Parakeet).
+ * Custom hook for fetching and managing transcription models (Whisper, Parakeet and Cohere).
  *
  * This hook centralizes the model fetching logic that was previously duplicated
  * in ImportAudioDialog and RetranscribeDialog components.
@@ -77,6 +78,23 @@ export function useTranscriptionModels(transcriptModelConfig: TranscriptModelCon
       console.error('Failed to fetch Parakeet models:', err);
     }
 
+    // Fetch Cohere models (last, so the first-available fallback keeps preferring the other engines)
+    try {
+      await CohereAPI.init();
+      const cohereModels = await CohereAPI.getAvailableModels();
+      const availableCohere = cohereModels
+        .filter((m) => m.status === 'Available')
+        .map((m) => ({
+          provider: COHERE_PROVIDER,
+          name: m.name,
+          displayName: `🎯 ${COHERE_DISPLAY_NAME}`,
+          size_mb: m.size_mb,
+        }));
+      allModels.push(...availableCohere);
+    } catch (err) {
+      console.error('Failed to fetch Cohere models:', err);
+    }
+
     setAvailableModels(allModels);
 
     // Set default model based on user's saved configuration
@@ -88,7 +106,8 @@ export function useTranscriptionModels(transcriptModelConfig: TranscriptModelCon
     const configuredMatch = allModels.find(
       (m) =>
         (configuredProvider === 'localWhisper' && m.provider === 'whisper' && m.name === configuredModel) ||
-        (configuredProvider === 'parakeet' && m.provider === 'parakeet' && m.name === configuredModel)
+        (configuredProvider === 'parakeet' && m.provider === 'parakeet' && m.name === configuredModel) ||
+        (configuredProvider === COHERE_PROVIDER && m.provider === COHERE_PROVIDER && m.name === configuredModel)
     );
 
     // Only set default model if user hasn't manually selected one

@@ -3,6 +3,7 @@ import { Globe } from 'lucide-react';
 import Analytics from '@/lib/analytics';
 import { toast } from 'sonner';
 import { useConfig } from '@/contexts/ConfigContext';
+import { COHERE_PROVIDER, filterLanguagesForProvider, resolveTranscriptionLanguage } from '@/lib/cohere';
 
 export interface Language {
   code: string;
@@ -118,11 +119,11 @@ interface LanguageSelectionProps {
   selectedLanguage: string;
   onLanguageChange: (language: string) => void;
   disabled?: boolean;
-  provider?: 'localWhisper' | 'parakeet' | 'deepgram' | 'elevenLabs' | 'groq' | 'openai';
+  provider?: 'localWhisper' | 'parakeet' | 'cohereTranscribe' | 'deepgram' | 'elevenLabs' | 'groq' | 'openai';
 }
 
 export function LanguageSelection({
-  selectedLanguage,
+  selectedLanguage: storedLanguage,
   onLanguageChange,
   disabled = false,
   provider = 'localWhisper'
@@ -134,7 +135,14 @@ export function LanguageSelection({
   const isParakeet = provider === 'parakeet';
   const availableLanguages = isParakeet
     ? LANGUAGES.filter(lang => lang.code === 'auto' || lang.code === 'auto-translate')
-    : LANGUAGES;
+    : filterLanguagesForProvider(provider, LANGUAGES);
+
+  // Cohere falls back to auto when the stored language isn't supported
+  const isCohere = provider === COHERE_PROVIDER;
+  const selectedLanguage = resolveTranscriptionLanguage(provider, storedLanguage);
+  const unsupportedLanguageName = selectedLanguage !== storedLanguage
+    ? LANGUAGES.find(lang => lang.code === storedLanguage)?.name || storedLanguage
+    : null;
 
   const handleLanguageChange = async (languageCode: string) => {
     setSaving(true);
@@ -202,6 +210,17 @@ export function LanguageSelection({
           <div className="p-2 bg-amber-50 border border-amber-200 rounded text-amber-800">
             <p className="font-medium">ℹ️ Parakeet Language Support</p>
             <p className="mt-1 text-xs">Parakeet currently only supports automatic language detection. Manual language selection is not available. Use Whisper if you need to specify a particular language.</p>
+          </div>
+        )}
+
+        {/* Cohere language limitation warning */}
+        {isCohere && (
+          <div className="p-2 bg-amber-50 border border-amber-200 rounded text-amber-800">
+            <p className="font-medium">ℹ️ Cohere Transcribe 2 Language Support</p>
+            <p className="mt-1 text-xs">
+              Cohere Transcribe 2 supports automatic detection and 14 languages, without translation.
+              {unsupportedLanguageName && ` ${unsupportedLanguageName} isn't supported, so Auto Detect is used instead.`}
+            </p>
           </div>
         )}
 
