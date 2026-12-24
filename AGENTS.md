@@ -75,3 +75,7 @@ See [build and platform setup](docs/BUILDING.md), [development commands and debu
 - When preparing an issue or PR, read and follow [CONTRIBUTING.md](CONTRIBUTING.md) for duplicate searches, coordination with existing work, branch targets, review expectations, and submission requirements. Local-only edits and investigations do not require a GitHub duplicate search.
 - Do not commit, push, create issues or PRs, or post comments without explicit user authorization for that action. Permission to edit locally is not permission to publish.
 - Before requesting publication authorization, provide related issue/PR links, a concise change explanation, verification results, and known limitations.
+
+## Personal Fork
+
+This checkout is a personal fork. Read [docs/FORK.md](docs/FORK.md) before creating branches, committing, pushing or updating from upstream; it overrides the branch targets above.
